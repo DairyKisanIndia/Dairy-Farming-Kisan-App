@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwnerAdmin() { return signedIn() && request.auth.token.admin == true; }
+
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isOwnerAdmin());
+      allow create: if signedIn() && request.auth.uid == userId;
+      allow update: if signedIn() && (request.auth.uid == userId || isOwnerAdmin());
+      allow delete: if isOwnerAdmin();
+    }
+    match /animals/{animalId} {
+      allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+    match /milkRecords/{recordId} {
+      allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+    match /listings/{listingId} {
+      allow read: if resource.data.status == 'approved' || isOwnerAdmin() || (signedIn() && resource.data.sellerUid == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.sellerUid == request.auth.uid && request.resource.data.status == 'pending';
+      allow update: if isOwnerAdmin() || (signedIn() && resource.data.sellerUid == request.auth.uid && resource.data.status == 'pending');
+      allow delete: if isOwnerAdmin() || (signedIn() && resource.data.sellerUid == request.auth.uid);
+    }
+    match /chats/{chatId}/messages/{messageId} {
+      allow read, create: if signedIn() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids;
+      allow update, delete: if false;
+    }
+    match /reports/{reportId} {
+      allow create: if signedIn() && request.resource.data.reporterUid == request.auth.uid;
+      allow read, update, delete: if isOwnerAdmin();
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
